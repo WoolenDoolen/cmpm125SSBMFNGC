@@ -24,6 +24,8 @@ namespace RockAndHardPlace
         [SerializeField] private GameObject awakeFace;
         [Tooltip("Offset from the mountain's feet to the distant bend in the river.")]
         [SerializeField] private Vector3 valleyOffset = new Vector3(2.05f, 4.78f, 10);
+        [Tooltip("How far the body lifts when standing, in units. Match the leg height.")]
+        [SerializeField, Min(0.1f)] private float rise = 1;
 
         public bool IsRunning { get; private set; }
         public event Action<Vector3> Footstep;
@@ -117,19 +119,19 @@ namespace RockAndHardPlace
             transform.localScale = originalScale * pose.FigureScale;
             if (body != null)
             {
-                body.localPosition = bodyOrigin + pose.BodyOffset;
+                body.localPosition = bodyOrigin + pose.BodyOffset * rise;
                 body.localScale = Vector3.Scale(bodyScale, pose.BodyScale);
                 body.localRotation = bodyRotation * Quaternion.Euler(0, 0, pose.Lean);
             }
-            MoveLeg(frontLeg, frontOrigin, pose.FrontFoot, pose.Extension);
-            MoveLeg(backLeg, backOrigin, pose.BackFoot, pose.Extension);
+            MoveLeg(frontLeg, frontOrigin, pose.FrontFoot * rise, pose.Extension, rise);
+            MoveLeg(backLeg, backOrigin, pose.BackFoot * rise, pose.Extension, rise);
         }
 
-        private static void MoveLeg(Transform leg, Vector3 rest, Vector3 foot, float extension)
+        private static void MoveLeg(Transform leg, Vector3 rest, Vector3 foot, float extension, float rise)
         {
             if (leg == null) return;
             leg.gameObject.SetActive(extension > 0.01f);
-            leg.localPosition = new Vector3(rest.x + foot.x, extension + foot.y, rest.z);
+            leg.localPosition = new Vector3(rest.x + foot.x, extension * rise + foot.y, rest.z);
             leg.localScale = new Vector3(1, Mathf.Max(0.01f, extension), 1);
         }
 

@@ -19,7 +19,19 @@ public static class FinalProjectArt
     private const string TileFolder = "Assets/_Project/Art/ValleyTiles";
     private static readonly Dictionary<int, Tile> tiles = new Dictionary<int, Tile>();
     private static Material spriteMaterial;
-    private static readonly int[] MountainHeights = { 1, 2, 4, 5, 7, 8, 10, 11, 13, 12, 11, 9, 8, 8, 7, 5, 4, 2, 1 };
+    // Battlefield layout. The original composition placed castles at ±8.25 with a 6.3 camera;
+    // the wide layout spreads them to ±12, and the backdrop and mountain grow to match.
+    internal const float CastleX = 12;
+    internal const float CameraSize = 8.8f;
+    internal const float CameraY = 2.5f;
+    // Where the backdrop's original camera center lands. Kept apart from CameraY so the
+    // horizon stays on the plateaus when the camera is raised for lob-shot headroom.
+    internal const float BackdropCenterY = 1.5f;
+    internal const float MountainScale = 1.42f;
+    // Column heights resampled from the original 19-column outline at MountainScale.
+    private static readonly int[] MountainHeights =
+        { 1, 2, 4, 6, 7, 8, 10, 11, 13, 15, 16, 17, 18, 17, 16, 15, 13, 12, 11, 11, 10, 8, 7, 6, 4, 2, 1 };
+    private static int MountainHalf => MountainHeights.Length / 2;
     private static readonly Color Ink = Hex("303d45");
     private static readonly Color RockLight = new Color(0.87f, 0.91f, 0.92f);
     private static readonly Color RockShadow = new Color(0.60f, 0.69f, 0.75f);
@@ -82,10 +94,11 @@ public static class FinalProjectArt
     private static int GroundHeight(int x)
     {
         // Heights are tile boundaries, with a broad plateau under each castle and 45-degree slopes.
+        // The valley keeps its depth; its floor and the plateaus widen with the castle spacing.
         int a = Mathf.Abs(x);
-        if (a <= 6) return -6;
-        if (a <= 12) return a - 12;
-        if (a <= 23) return 0;
+        if (a <= 9) return -6;
+        if (a <= 15) return a - 15;
+        if (a <= 33) return 0;
         return -1;
     }
 
@@ -114,7 +127,7 @@ public static class FinalProjectArt
         EditorUtility.SetDirty(grassMaterial);
         ground.GetComponent<TilemapRenderer>().sharedMaterial = grassMaterial;
         var strata = Map(root, "Deep Stone", new Vector3(0, 0, -0.01f), 0.5f, 11);
-        for (int x = -30; x <= 30; x++)
+        for (int x = -42; x <= 42; x++)
         {
             int top = GroundHeight(x);
             for (int y = -18; y < top; y++)
@@ -145,7 +158,7 @@ public static class FinalProjectArt
         }
         // Low pines and boulders are rooted on the hills, away from the firing lane.
         var decor = Map(root, "Hill Details", new Vector3(0, 0, -0.02f), 0.5f, 12);
-        foreach (int x in new[] { -27, -25, 24, 27 })
+        foreach (int x in new[] { -31, -29, 29, 31 })
         {
             int y = GroundHeight(x);
             Paint(decor, x, y, Piece(14, 22), new Color(0.70f, 0.80f, 0.65f));
@@ -166,9 +179,13 @@ public static class FinalProjectArt
         var body = Child(art, "Body");
         body.gameObject.AddComponent<Grid>();
         var stone = Map(body, "Mountain Stone", Vector3.zero, 0.5f, 3, true);
+        int peak = 0;
+        for (int i = 1; i < MountainHeights.Length; i++)
+            if (MountainHeights[i] > MountainHeights[peak]) peak = i;
+        int peakX = peak - MountainHalf, peakHeight = MountainHeights[peak];
         for (int i = 0; i < MountainHeights.Length; i++)
         {
-            int x = i - 9, height = MountainHeights[i];
+            int x = i - MountainHalf, height = MountainHeights[i];
             int before = i > 0 ? MountainHeights[i - 1] : 0;
             int after = i < MountainHeights.Length - 1 ? MountainHeights[i + 1] : 0;
             for (int y = 0; y < height; y++)
@@ -184,10 +201,10 @@ public static class FinalProjectArt
                     else if (after < height) { c = 6; flip.x = -1; }
                 }
                 // Broad lit and shaded faces create a ridge, rather than a wallpaper of boulders.
-                float ridge = -0.7f + (13 - y) * 0.13f;
+                float ridge = peakX + 0.3f + (peakHeight - y) * 0.13f;
                 Color tint = x < ridge ? RockLight : RockShadow;
-                if (x < -3 + y * 0.20f) tint *= 0.88f;
-                tint *= 0.90f + y * 0.009f;
+                if (x < -3 * MountainScale + y * 0.20f) tint *= 0.88f;
+                tint *= 0.90f + y * 0.117f / peakHeight;
                 tint.a = 1;
                 Paint(stone, x, y, Piece(c, r), tint, flip);
             }
@@ -201,21 +218,22 @@ public static class FinalProjectArt
         Ridge(ridgeMap, new Vector2(-2.40f, 2.20f), new Vector2(-3.02f, 0.65f), 2, Hex("69838c"));
         Ridge(ridgeMap, new Vector2(0.8f, 2.4f), new Vector2(1.25f, 0.4f), 2, Hex("516c78"));
         var ore = Map(body, "Ore Seams", new Vector3(0, 0, -0.02f), 1f / 42, 5);
-        Ore(ore, -84, 64); Ore(ore, 66, 91); Ore(ore, -19, 163);
+        // Veins keep their pixel size; the larger body has room for two more.
+        Ore(ore, -84, 64); Ore(ore, 66, 91); Ore(ore, -19, 163); Ore(ore, -130, 50); Ore(ore, 30, 140);
         var sleep = Map(body, "Resting Face", new Vector3(0, 0, -0.03f), 1f / 32, 6);
-        Rect(sleep, -25, 68, 11, 2, Ink); Rect(sleep, 13, 68, 11, 2, Ink);
-        Rect(sleep, -5, 57, 9, 1, Ink);
+        FaceRect(sleep, -25, 68, 11, 2, Ink); FaceRect(sleep, 13, 68, 11, 2, Ink);
+        FaceRect(sleep, -5, 57, 9, 1, Ink);
         var awake = Map(body, "Awake Face", new Vector3(0, 0, -0.03f), 1f / 32, 6);
         foreach (int x in new[] { -25, 13 })
         {
-            Rect(awake, x, 65, 11, 9, Ink);
-            Rect(awake, x + 1, 66, 9, 7, Hex("e3e4c9"));
-            Rect(awake, x + 5, 66, 3, 6, Ink);
+            FaceRect(awake, x, 65, 11, 9, Ink);
+            FaceRect(awake, x + 1, 66, 9, 7, Hex("e3e4c9"));
+            FaceRect(awake, x + 5, 66, 3, 6, Ink);
         }
-        Rect(awake, -4, 53, 6, 5, Ink);
+        FaceRect(awake, -4, 53, 6, 5, Ink);
         awake.gameObject.SetActive(false);
-        BuildLeg(art, "Back Leg", -1.55f, 1, new Color(0.58f, 0.68f, 0.74f));
-        BuildLeg(art, "Front Leg", 1.4f, 2, new Color(0.84f, 0.90f, 0.91f));
+        BuildLeg(art, "Back Leg", -1.55f * MountainScale, 1, new Color(0.58f, 0.68f, 0.74f));
+        BuildLeg(art, "Front Leg", 1.4f * MountainScale, 2, new Color(0.84f, 0.90f, 0.91f));
         var escape = mountain.GetComponent<MountainEscape>() ?? mountain.gameObject.AddComponent<MountainEscape>();
         var settings = new SerializedObject(escape);
         settings.FindProperty("body").objectReferenceValue = body;
@@ -223,21 +241,35 @@ public static class FinalProjectArt
         settings.FindProperty("backLeg").objectReferenceValue = art.Find("Back Leg");
         settings.FindProperty("restingFace").objectReferenceValue = sleep.gameObject;
         settings.FindProperty("awakeFace").objectReferenceValue = awake.gameObject;
+        // The four-course legs lift the body 1.5 units, so the feet stay on the ground.
+        settings.FindProperty("rise").floatValue = LegRise;
+        settings.FindProperty("valleyOffset").vector3Value = ValleyOffset(mountain.transform.position);
         settings.ApplyModifiedPropertiesWithoutUndo();
         settings = new SerializedObject(mountain);
         settings.FindProperty("escape").objectReferenceValue = escape;
         settings.ApplyModifiedPropertiesWithoutUndo();
     }
 
+    private const float LegRise = 1.5f;
+
+    // Where the river bend lands once ValleyBackdrop spreads the original composition out.
+    private static Vector3 ValleyOffset(Vector3 feet)
+    {
+        Vector2 bend = ValleyBackdrop.Layout(new Vector2(2.05f, 1.78f));
+        return new Vector3(bend.x - feet.x, bend.y - feet.y, 10);
+    }
+
     private static bool InsideMountain(int px, int py)
     {
-        int i = Mathf.FloorToInt((px + 0.5f) / 21) + 9;
+        int i = Mathf.FloorToInt((px + 0.5f) / 21) + MountainHalf;
         return i >= 0 && i < MountainHeights.Length && py >= 0 && py < (MountainHeights[i] - 1) * 21;
     }
 
+    // Detail coordinates are authored for the original mountain and placed at MountainScale.
+    // Line widths and vein pieces keep their pixel size.
     private static void Ridge(Tilemap map, Vector2 from, Vector2 to, int width, Color color)
     {
-        Vector2 a = from * 42, b = to * 42;
+        Vector2 a = from * 42 * MountainScale, b = to * 42 * MountainScale;
         int steps = Mathf.CeilToInt(Vector2.Distance(a, b));
         for (int i = 0; i <= steps; i++)
         {
@@ -255,12 +287,24 @@ public static class FinalProjectArt
         // Embedded, irregular ore veins, at the terrain's pixel scale.
         var points = new[] { new Vector2Int(0, 0), new Vector2Int(2, 1), new Vector2Int(4, 3),
             new Vector2Int(5, 5), new Vector2Int(8, 5), new Vector2Int(10, 7), new Vector2Int(11, 8) };
+        x = Mathf.RoundToInt(x * MountainScale);
+        y = Mathf.RoundToInt(y * MountainScale);
+        var dark = Hex("a77c41");
+        var light = Hex("d8b568");
         foreach (var p in points)
+        for (int dy = 0; dy < 2; dy++)
+        for (int dx = 0; dx < 3; dx++)
         {
-            Rect(map, x + p.x, y + p.y, 3, 2, Hex("a77c41"));
-            Rect(map, x + p.x, y + p.y + 1, 2, 1, Hex("d8b568"));
+            int px = x + p.x + dx, py = y + p.y + dy;
+            if (InsideMountain(px, py)) Paint(map, px, py, Pixel(), dy == 1 && dx < 2 ? light : dark);
         }
     }
+
+    // Faces are drawn on a 1/32 grid; position and size both grow with the mountain.
+    private static void FaceRect(Tilemap map, int x, int y, int width, int height, Color color) =>
+        Rect(map, Mathf.RoundToInt(x * MountainScale), Mathf.RoundToInt(y * MountainScale),
+            Mathf.Max(1, Mathf.RoundToInt(width * MountainScale)),
+            Mathf.Max(1, Mathf.RoundToInt(height * MountainScale)), color);
 
     private static void BuildLeg(Transform root, string name, float x, int order, Color tint)
     {
@@ -268,12 +312,17 @@ public static class FinalProjectArt
         leg.localPosition = new Vector3(x, 0, 0);
         leg.gameObject.AddComponent<Grid>();
         var map = Map(leg, "Boulder Foot", Vector3.zero, 0.5f, order);
-        // Upper stone overlaps the leaning body so the shins never appear disconnected.
-        Paint(map, 0, 0, Piece(2, 11), tint);
-        Paint(map, 0, -1, Piece(2, 11), tint);
-        Paint(map, -1, -2, Piece(1, 11), tint);
-        Paint(map, 0, -2, Piece(2, 11), tint);
-        Paint(map, 1, -2, Piece(3, 11), tint);
+        // A two-column shin, three courses tall, on a four-tile foot. The upper stone
+        // overlaps the leaning body so the shins never appear disconnected.
+        for (int y = 0; y >= -2; y--)
+        {
+            Paint(map, 0, y, Piece(2, 11), tint);
+            Paint(map, 1, y, Piece(2, 11), tint);
+        }
+        Paint(map, -1, -3, Piece(1, 11), tint);
+        Paint(map, 0, -3, Piece(2, 11), tint);
+        Paint(map, 1, -3, Piece(2, 11), tint);
+        Paint(map, 2, -3, Piece(3, 11), tint);
         leg.gameObject.SetActive(false);
     }
 
@@ -288,7 +337,7 @@ public static class FinalProjectArt
         foreach (var renderer in turret.GetComponentsInChildren<MeshRenderer>(true)) renderer.enabled = false;
         foreach (var collider in turret.GetComponentsInChildren<Collider2D>(true)) collider.enabled = false;
         bool blue = turret.DisplayName == "Blue";
-        turret.transform.position = new Vector3(blue ? -8.25f : 8.25f, 0, 0);
+        turret.transform.position = new Vector3(blue ? -CastleX : CastleX, 0, 0);
         turret.transform.localScale = new Vector3(blue ? 1 : -1, 1, 1);
         pivot.localPosition = new Vector3(0, 2.75f, -0.3f);
         var root = Child(turret.transform, "Kingdom Tilemaps");
@@ -360,8 +409,8 @@ public static class FinalProjectArt
     {
         var camera = Camera.main;
         camera.backgroundColor = Hex("a4c4d3");
-        camera.orthographicSize = 6.3f;
-        camera.transform.position = new Vector3(0, 0.55f, -10);
+        camera.orthographicSize = CameraSize;
+        camera.transform.position = new Vector3(0, CameraY, -10);
         ConfigureHudLayout();
     }
 

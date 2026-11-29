@@ -30,7 +30,9 @@ Each castle spends its own ore. The **Upgrade ready [U]** button turns gold when
 | Cannon | Forged Shells gives +10 damage | Heavy Shot gives another +10 damage |
 | Fortification | Reinforced Walls gives +25 max HP | Inner Keep gives another +20 max HP |
 
-For a quick demonstration with the current layout, **55 degrees / roughly 6 power for either side** reaches the mountain. After it leaves, **55 degrees / roughly 11.75 power** reaches the opposing kingdom. These are starting examples; aiming is part of the game.
+For a quick demonstration with the wide layout (castles at x = ±12), **55 degrees / roughly 7.25 power for either side** reaches the mountain. After it leaves, **55 degrees / roughly 14.5 power** reaches the opposing kingdom. These are starting examples; aiming is part of the game.
+
+The layout is set by `CastleX`, `CameraSize`, `CameraY` and `MountainScale` at the top of `FinalProjectArt.cs`. The backdrop spreads its original composition to the camera through `ValleyBackdrop.Layout`, and the rebuild places the mountain's river bend to match.
 
 ## Current foundation
 

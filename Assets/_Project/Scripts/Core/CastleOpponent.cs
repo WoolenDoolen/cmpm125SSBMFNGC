@@ -53,7 +53,11 @@ namespace RockAndHardPlace
             bool mining = game.Phase == GamePhase.Mining;
             // Start near the usual range, then vary power on either side. Bound the search
             // so turns remain responsive even if a later map makes the target unreachable.
-            float rangePower = mining ? 6 : 12;
+            // Range grows with the square of launch speed, so the first guess scales with the
+            // square root of the distance. The factors were measured on the original layout.
+            float targetDistance = Mathf.Abs((mining ? game.Mountain.transform.position :
+                game.Turrets[0].transform.position).x - turret.transform.position.x);
+            float rangePower = (mining ? 2.09f : 2.95f) * Mathf.Sqrt(targetDistance);
             for (int i = 0; i < Angles.Length; i++)
             {
                 float angle = Angles[(shots + i) % Angles.Length];
