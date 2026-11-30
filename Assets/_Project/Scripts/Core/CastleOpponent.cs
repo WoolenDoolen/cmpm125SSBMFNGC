@@ -37,6 +37,9 @@ namespace RockAndHardPlace
             {
                 initialAim = new Vector2(turret.Angle, turret.Power);
                 plannedAim = FindShot(turret);
+                // Roll before restoring the aim: the trial traces move the barrel.
+                if (game.Phase == GamePhase.Combat && Random.value < game.CpuMissChance)
+                    plannedAim = Miss(turret, plannedAim);
                 turret.SetAim(initialAim.x, initialAim.y);
                 BuyUpgrade();
                 hasPlan = true;
@@ -68,13 +71,29 @@ namespace RockAndHardPlace
                     turret.SetAim(angle, power);
                     var hit = trajectory.Trace(turret);
                     if (hit.collider == null || hit.normal.y < 0.5f) continue;
-                    bool foundTarget = mining ? game.Mountain.Owns(hit.collider) :
-                        hit.collider.GetComponentInParent<Turret>() == game.Turrets[0];
-                    if (foundTarget) return new Vector2(turret.Angle, turret.Power);
+                    if (IsTarget(hit)) return new Vector2(turret.Angle, turret.Power);
                 }
             }
             return new Vector2(55, rangePower);
         }
+
+        // Misjudge the power a little, short or long, so the shell lands near the castle
+        // instead of on it. Keep the first error the trace confirms is off target.
+        private Vector2 Miss(Turret turret, Vector2 aim)
+        {
+            for (int attempt = 0; attempt < 6; attempt++)
+            {
+                float error = Random.Range(0.8f, 2f) * (Random.value < 0.5f ? -1 : 1);
+                turret.SetAim(aim.x, aim.y + error);
+                if (!IsTarget(trajectory.Trace(turret))) return new Vector2(turret.Angle, turret.Power);
+            }
+            return aim; // Every error still hit, so take the hit.
+        }
+
+        private bool IsTarget(RaycastHit2D hit) =>
+            hit.collider != null && (game.Phase == GamePhase.Mining
+                ? game.Mountain.Owns(hit.collider)
+                : hit.collider.GetComponentInParent<Turret>() == game.Turrets[0]);
 
         private void BuyUpgrade()
         {

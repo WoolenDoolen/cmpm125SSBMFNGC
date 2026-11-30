@@ -27,6 +27,8 @@ namespace RockAndHardPlace
         [Header("Single Player")]
         [Tooltip("Multiplier applied to Red CPU damage after upgrades and loot.")]
         [SerializeField, Range(0.1f, 1f)] private float cpuDamageMultiplier = 0.6f;
+        [Tooltip("Chance (0-1) that the Red CPU misses a combat shot on purpose. Mining is unaffected.")]
+        [SerializeField, Range(0f, 1f)] private float cpuMissChance = 0.3f;
 
         [Header("Events")]
         [SerializeField] private UnityEvent<GamePhase> onPhaseChanged = new UnityEvent<GamePhase>();
@@ -55,6 +57,7 @@ namespace RockAndHardPlace
         public bool IsCpuTurn => HasTurn && IsCpu(CurrentTurret);
         public bool CanHumanAct => CanAct && !IsCpuTurn;
         public event Action<Vector2> OreImpact;
+        internal float CpuMissChance { get => cpuMissChance; set => cpuMissChance = Mathf.Clamp01(value); }
 
         private const int CombatShotsBeforeReturn = 5;
         private const string EasyModePreference = "RockAndHardPlace.EasyMode";

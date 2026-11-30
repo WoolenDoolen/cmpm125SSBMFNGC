@@ -290,6 +290,8 @@ namespace RockAndHardPlace
             Click("Single Player");
             Check(game.Mode == MatchMode.SinglePlayer && game.Phase == GamePhase.Mining && game.CanHumanAct,
                 "Single Player starts with Blue in control.");
+            // The checks below expect the CPU's shots to land, so turn off its deliberate misses.
+            game.CpuMissChance = 0;
             trajectory = new ShotTrajectory();
             yield return CheckKeyboard(useWasd: true);
             yield return CheckKeyboard(useWasd: false);

@@ -19,7 +19,7 @@ Use **Unity 6000.6.3f1** with the packages pinned in `Packages/manifest.json` (U
 
 Choose **Single Player** to play Blue against the Red CPU. In solo play you can aim with WASD or the arrows. Choose **2 Player** to share a keyboard, with WASD for Blue and arrows for Red. Human players use Space to fire and U for upgrades on their turn. Rematches keep the selected mode.
 
-The Red CPU deals 60% of its cannon damage in Single Player. The HUD shows the adjusted damage.
+The Red CPU deals 60% of its cannon damage in Single Player. Once combat starts, it also misjudges 30% of its shots, landing them a little short or long. Adjust `Cpu Miss Chance` on `GameManager`; mining shots are unaffected. The HUD shows the adjusted damage.
 
 A gold outline marks the acting castle. Shooting and purchases pause while a shell is active or the mountain is running. Both sides keep their ore, loot and upgrades when mining becomes combat. **EZ Mode** in Options shows the predicted arc and first point of impact while you aim. The setting carries across matches.
 
