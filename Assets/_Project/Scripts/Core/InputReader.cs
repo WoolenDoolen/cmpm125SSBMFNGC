@@ -11,21 +11,18 @@ namespace RockAndHardPlace
         [Header("Actions (from GameControls)")]
         [Tooltip("Arrow-key aim. The WASD aim action is loaded from the same action map.")]
         [SerializeField] private InputActionReference aim;
-        [Tooltip("Arrow-key power. The WASD power action is loaded from the same action map.")]
-        [SerializeField] private InputActionReference power;
+        [Tooltip("Hold to charge the power bar; release to fire.")]
         [SerializeField] private InputActionReference fire;
         [SerializeField] private InputActionReference upgrade;
         [SerializeField] private InputActionReference restart;
         private MatchMenu matchMenu;
         private InputAction wasdAim;
-        private InputAction wasdPower;
 
         private void Awake()
         {
             if (gameManager == null) gameManager = GetComponent<GameManager>();
             matchMenu = FindAnyObjectByType<MatchMenu>();
             wasdAim = aim?.action?.actionMap?.FindAction("WasdAim");
-            wasdPower = power?.action?.actionMap?.FindAction("WasdPower");
         }
 
         private void OnEnable() => SetActionsEnabled(true);
@@ -50,11 +47,24 @@ namespace RockAndHardPlace
                 matchMenu.ToggleUpgrades();
                 return;
             }
-            if (matchMenu != null && matchMenu.IsOpen) return;
+            if (matchMenu != null && matchMenu.IsOpen)
+            {
+                gameManager.CancelCharge(); // e.g. U opened the upgrade tree mid-charge
+                return;
+            }
             if (!gameManager.CanHumanAct) return;
-            gameManager.Aim(ReadAxis(wasdAim, aim?.action), ReadAxis(wasdPower, power?.action));
+            gameManager.Aim(ReadAxis(wasdAim, aim?.action));
             if (WasPressed(upgrade)) gameManager.TryBuyUpgrade();
-            if (WasPressed(fire)) gameManager.TryFire();
+
+            var fireAction = fire?.action;
+            if (fireAction == null) return;
+            // Checking "still held" rather than "released this frame" means a release can't be missed.
+            if (gameManager.IsCharging)
+            {
+                if (fireAction.IsPressed()) gameManager.UpdateCharge(Time.deltaTime);
+                else gameManager.ReleaseCharge();
+            }
+            else if (fireAction.WasPressedThisFrame()) gameManager.BeginCharge();
         }
 
         private float ReadAxis(InputAction wasd, InputAction arrows)
@@ -70,7 +80,7 @@ namespace RockAndHardPlace
 
         private void SetActionsEnabled(bool on)
         {
-            foreach (var action in new[] { aim?.action, power?.action, wasdAim, wasdPower, fire?.action, upgrade?.action, restart?.action })
+            foreach (var action in new[] { aim?.action, wasdAim, fire?.action, upgrade?.action, restart?.action })
             {
                 if (action == null) continue;
                 if (on) action.Enable();

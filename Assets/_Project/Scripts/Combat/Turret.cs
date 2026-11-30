@@ -34,6 +34,10 @@ namespace RockAndHardPlace
         public OreBank Bank { get; private set; }
         public float Angle { get; private set; }
         public float Power { get; private set; }
+        public float MinPower => minPower;
+        public float MaxPower => maxPower;
+        public float FractionOf(float power) => Mathf.InverseLerp(minPower, maxPower, power);
+        public float PowerFraction => FractionOf(Power);
 
         public int Damage => weapon == null ? 0 :
             (Bank.Upgraded ? weapon.UpgradedDamage : weapon.Damage) + damageBonus +
