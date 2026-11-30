@@ -15,6 +15,16 @@ public static class ValleyBackdrop
     private static Transform root;
     private static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
 
+    // Coordinates below are authored for the original 6.3 camera centered at y = 0.55.
+    // Layout spreads them to fill the current camera, so the composition stays framed the
+    // same way while the scanline step (Pixel) keeps the stepped contours at their grain.
+    private const float AuthoredCameraSize = 6.3f;
+    private const float AuthoredCameraY = 0.55f;
+    private static float Spread => FinalProjectArt.CameraSize / AuthoredCameraSize;
+
+    internal static Vector2 Layout(Vector2 authored) =>
+        new Vector2(authored.x * Spread, FinalProjectArt.BackdropCenterY + (authored.y - AuthoredCameraY) * Spread);
+
     public static void Build()
     {
         var old = GameObject.Find("Landscape Background");
@@ -96,8 +106,6 @@ public static class ValleyBackdrop
         Shape("West Talus", Hex("879eaa"), 9.72f,
             -8.6f, 2.4f, -8.25f, 1.9f, -8.2f, 1.4f, -7.5f, 0.9f,
             -7.2f, 0.0f, -7.9f, 0.6f, -8.5f, 1.0f);
-        Shape("West Ledge", Hex("7f9a89"), 9.7f,
-            -11.2f, 2.7f, -10.8f, 2.7f, -10.4f, 2.6f, -10.9f, 2.56f, -11.25f, 2.6f);
         Shape("East Cleft A", Hex("819ca8"), 9.4f,
             8.8f, 5.4f, 8.45f, 4.7f, 8.6f, 4.3f, 8.05f, 3.7f,
             7.9f, 2.9f, 8.3f, 3.5f, 8.9f, 4.0f, 8.7f, 4.5f);
@@ -107,10 +115,8 @@ public static class ValleyBackdrop
         Shape("East Cleft C", Hex("afbec0"), 9.38f,
             6.7f, 3.5f, 6.3f, 2.8f, 6.4f, 2.4f, 5.7f, 1.8f,
             5.4f, 0.9f, 6.05f, 1.6f, 6.7f, 2.15f, 6.55f, 2.7f);
-        Shape("East Grassy Shelf", Hex("809d8b"), 9.36f,
-            7.15f, 3.45f, 7.65f, 3.5f, 8.0f, 3.38f, 7.5f, 3.3f, 7.0f, 3.3f);
-        Pine("West Shelf Pine", -10.85f, 2.66f, 0.4f, Hex("799685"), 9.35f);
-        Pine("East Shelf Pine", 7.5f, 3.41f, 0.38f, Hex("789583"), 9.34f);
+        // No pines on the cliff ledges: at the wide layout's scale the one-pixel ledges
+        // vanish and the trees read as floating shapes.
 
         Shape("Distant Meadows", Hex("7d9d85"), 9,
             -24, -5, -24, -0.1f, -15, -0.3f, -10, 0.4f, -7, -0.3f,
@@ -157,7 +163,7 @@ public static class ValleyBackdrop
         Bird("Bird A", -0.5f, 5.25f); Bird("Bird B", -0.15f, 5.38f); Bird("Bird C", 3.7f, 4.4f);
         // Bring the west summit into the frame while leaving the central valley open.
         foreach (Transform child in root)
-            if (child.name.StartsWith("West")) child.localPosition += Vector3.right * (77 * Pixel);
+            if (child.name.StartsWith("West")) child.localPosition += Vector3.right * (Mathf.Round(77 * Spread) * Pixel);
     }
 
     private static void Cloud(string name, float x, float y, float size, float depth)
@@ -220,7 +226,7 @@ public static class ValleyBackdrop
         float min = float.PositiveInfinity, max = float.NegativeInfinity;
         for (int i = 0; i < points.Length; i++)
         {
-            points[i] = new Vector2(coordinates[i * 2], coordinates[i * 2 + 1]);
+            points[i] = Layout(new Vector2(coordinates[i * 2], coordinates[i * 2 + 1]));
             min = Mathf.Min(min, points[i].y); max = Mathf.Max(max, points[i].y);
         }
         var vertices = new List<Vector3>();
@@ -248,12 +254,13 @@ public static class ValleyBackdrop
                 indices.AddRange(new[] { n, n + 1, n + 2, n, n + 2, n + 3 });
             }
         }
-        var mesh = new Mesh { name = name };
-        mesh.SetVertices(vertices); mesh.SetTriangles(indices, 0); mesh.RecalculateBounds();
+        // Rewrite an existing asset through the Mesh API. CopySerialized updates the file but
+        // can leave the loaded mesh drawing its previous geometry until the Editor reloads it.
         string path = Folder + "/" + name + ".asset";
         var saved = AssetDatabase.LoadAssetAtPath<Mesh>(path);
-        if (saved == null) { AssetDatabase.CreateAsset(mesh, path); saved = mesh; }
-        else { EditorUtility.CopySerialized(mesh, saved); Object.DestroyImmediate(mesh); }
+        if (saved == null) { saved = new Mesh { name = name }; AssetDatabase.CreateAsset(saved, path); }
+        saved.Clear();
+        saved.SetVertices(vertices); saved.SetTriangles(indices, 0); saved.RecalculateBounds();
         var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
         go.transform.SetParent(root, false); go.transform.localPosition = new Vector3(0, 0, depth);
         go.GetComponent<MeshFilter>().sharedMesh = saved;

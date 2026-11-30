@@ -73,7 +73,7 @@ namespace RockAndHardPlace
                 var turret = gameManager.Turrets[i];
                 var card = MatchUi.Child(canvas, turret.DisplayName + " kingdom status");
                 var anchor = i == 0 ? Vector2.up : Vector2.one;
-                MatchUi.Anchor(card, anchor, new Vector2(i == 0 ? 20 : -20, -22), new Vector2(334, 112));
+                MatchUi.Anchor(card, anchor, new Vector2(i == 0 ? 20 : -20, -22), new Vector2(334, 134));
                 castles[i] = new CastleStatus(card, Font, turret, i == 0 ? "WASD" : "ARROWS");
                 matchWidgets[4 + i] = card.gameObject;
             }
@@ -153,7 +153,8 @@ namespace RockAndHardPlace
             UpdateUpgradeButton(active);
             foreach (var castle in castles)
                 castle.Refresh(hasTurn && castle.Turret == active, gameManager.IsCpu(castle.Turret),
-                    gameManager.HitDamage(castle.Turret));
+                    gameManager.HitDamage(castle.Turret),
+                    gameManager.IsCharging && castle.Turret == active, gameManager.PreviousPower);
         }
 
         private void UpdateEventBanner()
@@ -179,7 +180,7 @@ namespace RockAndHardPlace
         private sealed class CastleStatus
         {
             public Turret Turret { get; }
-            private readonly Image rule, fill, trail;
+            private readonly Image rule, fill, trail, power, lastShot;
             private readonly TMP_Text hp, stats, keys;
             private readonly string aimKeys;
             private readonly Color team;
@@ -208,10 +209,21 @@ namespace RockAndHardPlace
                 keys = MatchUi.Text(MatchUi.At(card, "Aim keys", 230, 74, 88, 28), font, aimKeys, 16, team,
                     TextAlignmentOptions.MidlineRight, true);
                 keys.textWrappingMode = TextWrappingModes.NoWrap;
+                var powerTrack = MatchUi.At(card, "Power bar", 17, 110, 300, 10);
+                MatchUi.Fill(powerTrack, new Color32(53, 59, 65, 255));
+                power = HealthFill(powerTrack, "Power", team);
+                lastShot = MatchUi.Fill(MatchUi.At(powerTrack, "Last shot", 0, -4, 3, 18), MatchUi.Gold);
             }
 
-            public void Refresh(bool active, bool cpu, int damage)
+            public void Refresh(bool active, bool cpu, int damage, bool charging, float previousPower)
             {
+                // At rest the bar holds the last shot's power; while charging it sweeps, and the
+                // gold tick marks where the last shot was released.
+                power.rectTransform.anchorMax = new Vector2(Turret.PowerFraction, 1);
+                power.color = charging ? Color.Lerp(team, Color.white, 0.25f) : new Color(team.r, team.g, team.b, 0.55f);
+                lastShot.enabled = charging;
+                lastShot.rectTransform.anchoredPosition = new Vector2(300 * Turret.FractionOf(previousPower) - 1.5f, 4);
+
                 int current = Turret.Health.Current;
                 int max = Turret.Health.Max;
                 float fraction = (float)current / max;

@@ -21,12 +21,16 @@ namespace RockAndHardPlace
         [Header("Aiming")]
         [Tooltip("Degrees per second while holding the aim input.")]
         [SerializeField, Min(0)] private float angleSpeed = 30;
-        [Tooltip("Power per second while holding the power input.")]
-        [SerializeField, Min(0)] private float powerSpeed = 5;
+
+        [Header("Charge shot")]
+        [Tooltip("Seconds for the bar to sweep from minimum to maximum power. It then sweeps back down.")]
+        [SerializeField, Min(0.1f)] private float chargeSeconds = 1.1f;
 
         [Header("Single Player")]
         [Tooltip("Multiplier applied to Red CPU damage after upgrades and loot.")]
         [SerializeField, Range(0.1f, 1f)] private float cpuDamageMultiplier = 0.6f;
+        [Tooltip("Chance (0-1) that the Red CPU misses a combat shot on purpose. Mining is unaffected.")]
+        [SerializeField, Range(0f, 1f)] private float cpuMissChance = 0.3f;
 
         [Header("Events")]
         [SerializeField] private UnityEvent<GamePhase> onPhaseChanged = new UnityEvent<GamePhase>();
@@ -55,6 +59,11 @@ namespace RockAndHardPlace
         public bool IsCpuTurn => HasTurn && IsCpu(CurrentTurret);
         public bool CanHumanAct => CanAct && !IsCpuTurn;
         public event Action<Vector2> OreImpact;
+        internal float CpuMissChance { get => cpuMissChance; set => cpuMissChance = Mathf.Clamp01(value); }
+        public bool IsCharging { get; private set; }
+        // Power before the current charge began: the last shot's power, marked on the bar.
+        public float PreviousPower { get; private set; }
+        private float chargeTime;
 
         private const int CombatShotsBeforeReturn = 5;
         private const string EasyModePreference = "RockAndHardPlace.EasyMode";
@@ -122,6 +131,7 @@ namespace RockAndHardPlace
         public void SetPaused(bool paused)
         {
             if (IsPaused == paused) return;
+            if (paused) CancelCharge();
             IsPaused = paused;
             Time.timeScale = paused ? 0 : 1;
             IgnoreKeyboardThisFrame();
@@ -134,11 +144,48 @@ namespace RockAndHardPlace
             if (IsPaused) Time.timeScale = 1;
         }
 
-        // Inputs are -1 to 1; InputReader calls this every frame.
-        public void Aim(float angleInput, float powerInput)
+        // Input is -1 to 1; InputReader calls this every frame. Power comes from the charge bar.
+        public void Aim(float angleInput)
         {
             if (!CanHumanAct) return;
-            CurrentTurret.AdjustAim(angleInput * angleSpeed * Time.deltaTime, powerInput * powerSpeed * Time.deltaTime);
+            CurrentTurret.AdjustAim(angleInput * angleSpeed * Time.deltaTime, 0);
+        }
+
+        public bool BeginCharge()
+        {
+            if (!CanHumanAct || IsCharging) return false;
+            var turret = CurrentTurret;
+            IsCharging = true;
+            chargeTime = 0;
+            PreviousPower = turret.Power;
+            turret.SetAim(turret.Angle, turret.MinPower);
+            return true;
+        }
+
+        // Ping-pong: min to max and back, so holding too long doesn't just max out.
+        public void UpdateCharge(float deltaTime)
+        {
+            if (!IsCharging) return;
+            if (!CanHumanAct) { CancelCharge(); return; }
+            chargeTime += deltaTime;
+            var turret = CurrentTurret;
+            float sweep = Mathf.PingPong(chargeTime / chargeSeconds, 1);
+            turret.SetAim(turret.Angle, Mathf.Lerp(turret.MinPower, turret.MaxPower, sweep));
+        }
+
+        public bool ReleaseCharge()
+        {
+            if (!IsCharging) return false;
+            IsCharging = false;
+            return TryFire();
+        }
+
+        // Ends a charge without firing and restores the power it started from.
+        public void CancelCharge()
+        {
+            if (!IsCharging) return;
+            IsCharging = false;
+            CurrentTurret.SetAim(CurrentTurret.Angle, PreviousPower);
         }
 
         public bool TryFire() => CanHumanAct && FireCurrentTurret();

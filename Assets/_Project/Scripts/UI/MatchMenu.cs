@@ -190,7 +190,7 @@ namespace RockAndHardPlace
             Text(panel, "Match heading", "The match", 42, 113, 480, 40, 28, MatchUi.Gold, bold: true);
             string[] rules =
             {
-                "<b>Single Player.</b> You play Blue with WASD or arrows. The CPU plays Red.",
+                "<b>Single Player.</b> You play Blue; aim with W / S or ↑ / ↓. The CPU plays Red.",
                 "<b>2 Player.</b> Share a keyboard and use your side's keys.",
                 "<b>Mine and upgrade.</b> Hit the mountain for ore and loot. Spend ore before firing.",
                 "<b>Duel.</b> Drop the other castle to zero HP. Lob over the mountain when it returns."
@@ -198,12 +198,12 @@ namespace RockAndHardPlace
             for (int i = 0; i < rules.Length; i++)
                 Text(panel, "Match rule " + (i + 1), rules[i], 42, 163 + i * 61, 484, 57, 22, MatchUi.TextColor, TextAlignmentOptions.TopLeft);
             Text(panel, "Controls heading", "Controls", 565, 113, 473, 40, 28, MatchUi.Gold, bold: true);
-            string[] keys = { "Blue    W / S", "Blue    A / D", "Red     ↑ / ↓", "Red     ← / →", "Space", "U", "Esc", "R" };
-            string[] actions = { "Raise / lower aim", "Lower / raise power", "Raise / lower aim", "Lower / raise power",
-                "Fire on your turn", "Open your upgrade tree", "Pause / back", "Restart match" };
+            string[] keys = { "Blue    W / S", "Red     ↑ / ↓", "Hold Space", "Release", "U", "Esc", "R" };
+            string[] actions = { "Raise / lower aim", "Raise / lower aim", "Charge the power bar",
+                "Fire at the bar's power", "Open your upgrade tree", "Pause / back", "Restart match" };
             for (int i = 0; i < keys.Length; i++)
             {
-                Color keyColor = i < 2 ? MatchUi.Blue : i < 4 ? MatchUi.Red : MatchUi.TextColor;
+                Color keyColor = i == 0 ? MatchUi.Blue : i == 1 ? MatchUi.Red : MatchUi.TextColor;
                 Text(panel, keys[i], keys[i], 565, 160 + i * 31, 200, 30, 22, keyColor, bold: true);
                 Text(panel, actions[i], actions[i], 778, 160 + i * 31, 260, 30, 22, MatchUi.Muted);
             }

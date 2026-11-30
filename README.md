@@ -9,17 +9,17 @@ Use **Unity 6000.6.3f1** with the packages pinned in `Packages/manifest.json` (U
 | Control | Action |
 | --- | --- |
 | Blue W / S | Raise / lower the barrel angle |
-| Blue A / D | Lower / raise shot power |
 | Red Up / Down | Raise / lower the barrel angle |
-| Red Left / Right | Lower / raise shot power |
-| Space | Fire; the turn passes after the shot resolves |
+| Space | Hold to charge the power bar; release to fire. The turn passes after the shot resolves |
 | U | Open or close the acting castle's upgrade tree |
 | Esc | Pause, resume or go back from a menu |
 | R | Restart the match |
 
-Choose **Single Player** to play Blue against the Red CPU. In solo play you can aim with WASD or the arrows. Choose **2 Player** to share a keyboard, with WASD for Blue and arrows for Red. Human players use Space to fire and U for upgrades on their turn. Rematches keep the selected mode.
+Choose **Single Player** to play Blue against the Red CPU. In solo play you can aim with WASD or the arrows. Choose **2 Player** to share a keyboard, with WASD for Blue and arrows for Red. Human players hold Space to charge and release it to fire, and press U for upgrades on their turn. Rematches keep the selected mode.
 
-The Red CPU deals 60% of its cannon damage in Single Player. The HUD shows the adjusted damage.
+While Space is held, the power bar on the castle's card sweeps from minimum to maximum power and back down, about 1.1 seconds each way. Adjust `Charge Seconds` on `GameManager`. A gold tick marks the previous shot's power. Pausing or opening the upgrade tree cancels the charge without firing.
+
+The Red CPU deals 60% of its cannon damage in Single Player. Once combat starts, it also misjudges 30% of its shots, landing them a little short or long. Adjust `Cpu Miss Chance` on `GameManager`; mining shots are unaffected. The HUD shows the adjusted damage.
 
 A gold outline marks the acting castle. Shooting and purchases pause while a shell is active or the mountain is running. Both sides keep their ore, loot and upgrades when mining becomes combat. **EZ Mode** in Options shows the predicted arc and first point of impact while you aim. The setting carries across matches.
 
@@ -30,7 +30,9 @@ Each castle spends its own ore. The **Upgrade ready [U]** button turns gold when
 | Cannon | Forged Shells gives +10 damage | Heavy Shot gives another +10 damage |
 | Fortification | Reinforced Walls gives +25 max HP | Inner Keep gives another +20 max HP |
 
-For a quick demonstration with the current layout, **55 degrees / roughly 6 power for either side** reaches the mountain. After it leaves, **55 degrees / roughly 11.75 power** reaches the opposing kingdom. These are starting examples; aiming is part of the game.
+For a quick demonstration with the wide layout (castles at x = ±12), **55 degrees, releasing at roughly 7.25 power (about 15% of the bar)** reaches the mountain for either side. After it leaves, **55 degrees at roughly 14.5 power (about 63% of the bar)** reaches the opposing kingdom. These are starting examples; aiming is part of the game.
+
+The layout is set by `CastleX`, `CameraSize`, `CameraY` and `MountainScale` at the top of `FinalProjectArt.cs`. The backdrop spreads its original composition to the camera through `ValleyBackdrop.Layout`, and the rebuild places the mountain's river bend to match.
 
 ## Current foundation
 

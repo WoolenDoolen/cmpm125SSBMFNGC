@@ -290,6 +290,8 @@ namespace RockAndHardPlace
             Click("Single Player");
             Check(game.Mode == MatchMode.SinglePlayer && game.Phase == GamePhase.Mining && game.CanHumanAct,
                 "Single Player starts with Blue in control.");
+            // The checks below expect the CPU's shots to land, so turn off its deliberate misses.
+            game.CpuMissChance = 0;
             trajectory = new ShotTrajectory();
             yield return CheckKeyboard(useWasd: true);
             yield return CheckKeyboard(useWasd: false);
@@ -372,18 +374,37 @@ namespace RockAndHardPlace
             float power = turret.Power;
             if (game.Mode == MatchMode.TwoPlayer)
             {
-                yield return Tap(useWasd ? Key.UpArrow : Key.W, useWasd ? Key.RightArrow : Key.D);
-                Check(turret.Angle == angle && turret.Power == power, turret.DisplayName + " ignores the other player's key set.");
+                yield return Tap(useWasd ? Key.UpArrow : Key.W);
+                Check(turret.Angle == angle, turret.DisplayName + " ignores the other player's aim keys.");
             }
-            yield return Tap(useWasd ? Key.W : Key.UpArrow, useWasd ? Key.D : Key.RightArrow);
-            Check(turret.Angle > angle && turret.Power > power,
-                turret.DisplayName + " can raise aim and power with their keys.");
+            yield return Tap(useWasd ? Key.W : Key.UpArrow);
+            Check(turret.Angle > angle, turret.DisplayName + " can raise aim with their keys.");
             float raisedAngle = turret.Angle;
-            float raisedPower = turret.Power;
-            yield return Tap(useWasd ? Key.S : Key.DownArrow, useWasd ? Key.A : Key.LeftArrow);
-            Check(turret.Angle < raisedAngle && turret.Power < raisedPower,
-                turret.DisplayName + " can lower aim and power with their keys.");
+            yield return Tap(useWasd ? Key.S : Key.DownArrow);
+            Check(turret.Angle < raisedAngle, turret.DisplayName + " can lower aim with their keys.");
+            yield return Tap(Key.A, Key.D, Key.LeftArrow, Key.RightArrow);
+            Check(turret.Power == power, "The old power keys no longer change power.");
+            yield return CheckChargeCancel(turret, power);
             turret.SetAim(angle, power);
+        }
+
+        // Hold Space to charge, then pause mid-charge: no shell fires and power is restored.
+        // Releasing to fire would use up the turn, so the scripted match fires with TryFire.
+        private IEnumerator CheckChargeCancel(Turret turret, float power)
+        {
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Space));
+            for (int i = 0; i < 12; i++) yield return null;
+            Check(game.IsCharging && !game.ShotActive && turret.Power > turret.MinPower,
+                turret.DisplayName + " charges power while Space is held.");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Space, Key.Escape));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+            Check(game.IsPaused && !game.IsCharging && !game.ShotActive && turret.Power == power,
+                "Pausing cancels a charge without firing and restores the previous power.");
+            Click("Resume");
+            yield return null;
         }
 
         private IEnumerator Tap(params Key[] keys)
