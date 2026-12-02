@@ -14,8 +14,13 @@ namespace RockAndHardPlace
         public const float RunStart = RiseEnd + 0.18f;
         public const float RunDuration = 1.1f;
         public const float Duration = RunStart + RunDuration;
-        public const float ReturnRunDuration = 1.25f;
-        public const float ReturnDuration = ReturnRunDuration + 0.42f;
+        public const int CameoRouteCount = 3;
+        public const float CameoScale = 0.08f;
+        // Slow only background travel and leg cadence; the first escape is unchanged.
+        public const float CameoTravelDuration = RunDuration * 3f;
+        public const float CameoStrideDuration = RunDuration * 2f;
+        public const float CameoDepth = 8.2f;
+        private const float CameoHeight = 3.10f; // world y = 0.10 in the wider Main backdrop
 
         [SerializeField] private Transform body;
         [SerializeField] private Transform frontLeg;
@@ -40,7 +45,9 @@ namespace RockAndHardPlace
         private Vector3 backOrigin;
         private float elapsed;
         private int lastStep;
-        private bool returning;
+        private bool cameo;
+        private Vector3[] cameoPath;
+        private float cameoDuration;
 
         private void Awake()
         {
@@ -63,30 +70,56 @@ namespace RockAndHardPlace
             }
             if (frontLeg != null) frontOrigin = frontLeg.localPosition;
             if (backLeg != null) backOrigin = backLeg.localPosition;
-            StartMoving(false);
-            GameAudio.Play(SoundCue.MountainWake);
-        }
-
-        internal void BeginReturn() => StartMoving(true);
-
-        private void StartMoving(bool isReturn)
-        {
-            returning = isReturn;
+            cameo = false;
             elapsed = 0;
             lastStep = -1;
             SetAwakeFace(true);
             IsRunning = true;
-            Apply(returning ? SampleReturn(0, valleyOffset) : Sample(0, valleyOffset));
+            Apply(Sample(0, valleyOffset));
+            GameAudio.Play(SoundCue.MountainWake);
+        }
+
+        internal void BeginCameo(int direction, int route)
+        {
+            cameo = true;
+            elapsed = 0;
+            SetAwakeFace(true);
+            // The existing Main camera is orthographic. Start and finish beyond its
+            // edges, allowing for the scaled body and legs, even on wide displays.
+            var camera = Camera.main;
+            Vector3 center = transform.parent != null ? transform.parent.TransformPoint(origin) : origin;
+            float halfWidth = camera != null ? camera.orthographicSize * camera.aspect : 12f;
+            float cameraX = camera != null ? camera.transform.position.x : center.x;
+            float margin = 6f * CameoScale * Mathf.Abs(originalScale.x) + 1f;
+            Vector3 left = new Vector3(cameraX - halfWidth - margin, center.y + CameoHeight, center.z + CameoDepth);
+            Vector3 right = new Vector3(cameraX + halfWidth + margin, left.y, left.z);
+            if (transform.parent != null)
+            {
+                left = transform.parent.InverseTransformPoint(left);
+                right = transform.parent.InverseTransformPoint(right);
+            }
+            Vector3 start = (direction > 0 ? left : right) - origin;
+            Vector3 end = (direction > 0 ? right : left) - origin;
+            cameoPath = BuildCameoPath(start, end, route);
+            cameoDuration = GetCameoDuration(cameoPath);
+            IsRunning = true;
+            Apply(SampleCameo(0, cameoPath, cameoDuration));
+        }
+
+        internal void CancelCameo()
+        {
+            if (cameo) IsRunning = false;
         }
 
         private void Update()
         {
             if (!IsRunning || Time.deltaTime <= 0) return;
-            float duration = returning ? ReturnDuration : Duration;
+            float duration = cameo ? cameoDuration : Duration;
             elapsed = Mathf.Min(elapsed + Time.deltaTime, duration);
-            var pose = returning ? SampleReturn(elapsed, valleyOffset) : Sample(elapsed, valleyOffset);
+            var pose = cameo ? SampleCameo(elapsed, cameoPath, cameoDuration) : Sample(elapsed, valleyOffset);
             Apply(pose);
-            if (returning ? elapsed < ReturnRunDuration : elapsed >= RunStart)
+            // No wake sound, camera shake, or foreground footstep effects for cameos.
+            if (!cameo && elapsed >= RunStart)
             {
                 int step = Mathf.FloorToInt((pose.Stride + Mathf.PI * 0.5f) / Mathf.PI);
                 if (step != lastStep)
@@ -99,11 +132,7 @@ namespace RockAndHardPlace
             }
             if (elapsed < duration) return;
             IsRunning = false;
-            if (returning)
-            {
-                SetAwakeFace(false);
-                mountain.OnReturnFinished();
-            }
+            if (cameo) mountain.OnCameoFinished();
             else mountain.OnLeaveFinished();
         }
 
@@ -117,6 +146,12 @@ namespace RockAndHardPlace
         {
             transform.localPosition = origin + pose.RootOffset;
             transform.localScale = originalScale * pose.FigureScale;
+            if (cameo && pose.Facing < 0)
+            {
+                var scale = transform.localScale;
+                scale.x = -scale.x;
+                transform.localScale = scale;
+            }
             if (body != null)
             {
                 body.localPosition = bodyOrigin + pose.BodyOffset * rise;
@@ -177,25 +212,74 @@ namespace RockAndHardPlace
             return pose;
         }
 
-        public static EscapePose SampleReturn(float seconds, Vector3 valleyOffset)
+        // Every route starts and ends offscreen, but takes a different frantic detour.
+        // The intermediate heights keep him moving through the meadow, not the sky.
+        public static Vector3[] BuildCameoPath(Vector3 start, Vector3 end, int route)
         {
-            float t = Mathf.Clamp(seconds, 0, ReturnDuration);
-            var pose = new EscapePose { BodyScale = Vector3.one, FigureScale = 1, BodyOffset = Vector3.up, Extension = 1 };
-            if (t < ReturnRunDuration)
+            Vector2[] waypoints;
+            switch (route % CameoRouteCount)
             {
-                // Come back along the river with fresh strides and a lean toward the foreground.
-                float run = t / ReturnRunDuration;
-                FollowRiver(ref pose, valleyOffset, Mathf.Pow(1 - run, 1.15f));
-                float blend = Mathf.SmoothStep(0, 1, Mathf.Min(run / 0.09f, (1 - run) / 0.14f));
-                ApplyStride(ref pose, run, blend);
-                pose.Lean = blend * (6 + 2 * Mathf.Sin(pose.Stride));
-                return pose;
+                case 0: // overshoot the middle, double back, then bolt away
+                    waypoints = new[] { new Vector2(0.38f, 0.15f), new Vector2(0.63f, 0.65f),
+                        new Vector2(0.43f, -0.25f), new Vector2(0.79f, 0.1f) };
+                    break;
+                case 1: // a quick U-turn near the entrance, then a winding dash
+                    waypoints = new[] { new Vector2(0.32f, 0.25f), new Vector2(0.19f, -0.35f),
+                        new Vector2(0.52f, 0.45f), new Vector2(0.75f, -0.15f) };
+                    break;
+                default: // almost leave, sprint back, and change his mind again
+                    waypoints = new[] { new Vector2(0.46f, -0.2f), new Vector2(0.81f, 0.3f),
+                        new Vector2(0.56f, 0.6f), new Vector2(0.83f, -0.25f) };
+                    break;
             }
+            var path = new Vector3[waypoints.Length + 2];
+            path[0] = start;
+            path[path.Length - 1] = end;
+            for (int i = 0; i < waypoints.Length; i++)
+                path[i + 1] = Vector3.Lerp(start, end, waypoints[i].x) + Vector3.up * waypoints[i].y;
+            return path;
+        }
 
-            float settle = Mathf.SmoothStep(0, 1, (t - ReturnRunDuration) / (ReturnDuration - ReturnRunDuration));
-            pose.BodyOffset.y = pose.Extension = 1 - settle;
-            float squash = Mathf.Sin(settle * Mathf.PI);
-            pose.BodyScale = new Vector3(1 + 0.09f * squash, 1 - 0.12f * squash, 1);
+        private static float PathLength(Vector3[] path)
+        {
+            float length = 0;
+            for (int i = 1; i < path.Length; i++)
+                length += Vector3.Distance(path[i - 1], path[i]);
+            return length;
+        }
+
+        // Longer routes take proportionally longer at the same readable background speed.
+        public static float GetCameoDuration(Vector3[] path) => CameoTravelDuration * PathLength(path) /
+            Mathf.Max(0.01f, Vector3.Distance(path[0], path[path.Length - 1]));
+
+        public static EscapePose SampleCameo(float seconds, Vector3[] path, float duration)
+        {
+            float t = Mathf.Clamp(seconds, 0, duration);
+            float distance = PathLength(path) * (t / duration);
+            int segment = 0;
+            while (segment < path.Length - 2)
+            {
+                float length = Vector3.Distance(path[segment], path[segment + 1]);
+                if (distance < length) break;
+                distance -= length;
+                segment++;
+            }
+            Vector3 from = path[segment], to = path[segment + 1];
+            float u = Mathf.Clamp01(distance / Mathf.Max(0.001f, Vector3.Distance(from, to)));
+            Vector3 position = Vector3.Lerp(from, to, u);
+            // Smooth the rises and dips, but keep horizontal speed and quick U-turns.
+            position.y = Mathf.SmoothStep(from.y, to.y, u);
+            var pose = new EscapePose
+            {
+                BodyScale = Vector3.one,
+                FigureScale = CameoScale,
+                BodyOffset = Vector3.up,
+                Extension = 1,
+                RootOffset = position,
+                Facing = to.x < from.x ? -1 : 1
+            };
+            ApplyStride(ref pose, t / CameoStrideDuration, 1);
+            pose.Lean = -9 - 2 * Mathf.Sin(pose.Stride);
             return pose;
         }
 
@@ -222,6 +306,7 @@ namespace RockAndHardPlace
         public struct EscapePose
         {
             public float FigureScale, Extension, Lean, Stride;
+            public int Facing;
             public Vector3 RootOffset, BodyOffset, BodyScale, FrontFoot, BackFoot;
         }
     }

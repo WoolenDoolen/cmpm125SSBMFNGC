@@ -1,6 +1,6 @@
 # Between a Rock and a Hard Place
 
-Two kingdoms share a battlefield with a resource mountain in the way. Players take turns aiming artillery, mining ore and buying an upgrade. When its ore runs out, the mountain wakes up, gets to its feet and runs away. After five duel shots, including misses, it sprints back as cover. Lob shots over it to hit the other castle.
+Two kingdoms share a battlefield with a resource mountain in the way. Players take turns aiming artillery, mining ore and buying an upgrade. When its ore runs out, the mountain wakes up, gets to its feet and runs away. It stays out of play permanently, occasionally running around the distant background while the castles duel.
 
 ## Open and play
 
@@ -21,7 +21,7 @@ While Space is held, the power bar on the castle's card sweeps from minimum to m
 
 The Red CPU deals 60% of its cannon damage in Single Player. Once combat starts, it also misjudges 30% of its shots, landing them a little short or long. Adjust `Cpu Miss Chance` on `GameManager`; mining shots are unaffected. The HUD shows the adjusted damage.
 
-A gold outline marks the acting castle. Shooting and purchases pause while a shell is active or the mountain is running. Both sides keep their ore, loot and upgrades when mining becomes combat. **EZ Mode** in Options shows the predicted arc and first point of impact while you aim. The setting carries across matches.
+A gold outline marks the acting castle. Shooting and purchases pause while a shell is active or the mountain is first escaping. Background cameos do not interrupt gameplay. Both sides keep their ore, loot and upgrades when mining becomes combat. **EZ Mode** in Options shows the predicted arc and first point of impact while you aim. The setting carries across matches.
 
 Each castle spends its own ore. The **Upgrade ready [U]** button turns gold when you can buy a node on your turn. Every node currently costs 20 ore and can be bought once. Buying a node leaves the shot available that turn.
 
@@ -38,7 +38,7 @@ The layout is set by `CastleX`, `CameraSize`, `CameraY` and `MountainScale` at t
 
 - The team's scene, houses, terrain, loot and reward popup are merged from `Scene-and-Mountain-Update`. The script work was already merged into `main`.
 - The mountain uses saved, editable Unity Tilemaps made from Kenney's original 21px tiles. Proper slope pieces, a pointed asymmetric outline, shaded rock faces and embedded ore replace the earlier repeated boulder blocks. Ridges, faces and feet are separate maps.
-- On depletion the mountain slowly stands, then sprints into the river valley in about a second. Its shrinking silhouette and quieter footsteps show it receding. Colliders switch off on depletion, and combat resumes when the cutscene ends.
+- On depletion the mountain slowly stands, then sprints into the river valley in about a second. Its shrinking silhouette and quieter footsteps show it receding. Colliders switch off permanently on depletion, and combat resumes when the cutscene ends. The mountain occasionally sprints across the distant backdrop (first after 2.5–4.5 seconds, then after a random 4–8 second gap between cameos), at 8% of his original size. Random winding routes include quick U-turns and changes in height, with one-third the previous background travel speed and half the previous leg cadence; the original foreground escape stays unchanged. These silent, non-colliding cameos never affect turns, aim, or projectiles.
 - Both castles are built entirely from pixel wall, door, window and detail tiles. Flags distinguish the sides, and smaller cannons rotate on the actual aiming pivots. The earlier house images and terrain layout are inactive in Main. Collision follows the new mountain, castle and sloped terrain tiles.
 - A layered valley backdrop includes distant and near mountains, shaded cliff faces, pine trees, a winding river, stepped clouds and a sun. It is original scene geometry with pixel-aligned contours. Foreground soil uses subtle pixel grain and continuous depth shading; the grass cutouts meet the soil without visible tile bands.
 - Seven original sound effects cover firing, stone impacts, kingdom impacts, wake-up, footsteps, upgrades and victory. Adjust `Game Audio` volume on `GameManager` in the Inspector.

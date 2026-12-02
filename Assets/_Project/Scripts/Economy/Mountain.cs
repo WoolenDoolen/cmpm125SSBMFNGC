@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 
@@ -30,12 +28,22 @@ namespace RockAndHardPlace
         public int OrePerHit => orePerHit;
         public int OreRemaining { get; private set; }
         public bool IsDepleted => OreRemaining <= 0;
-        public bool HasLeft => travel == Travel.Away || travel == Travel.Returning;
+        public bool HasLeft => travel == Travel.Away;
+        public bool IsBackgroundRunning => HasLeft && escape.IsRunning;
 
-        private enum Travel { Resting, Leaving, Away, Returning }
-        private readonly List<Collider2D> disabledColliders = new List<Collider2D>();
+        // Delays count active combat time after the escape or the last cameo ends.
+        public const float FirstCameoDelayMin = 2.5f;
+        public const float FirstCameoDelayMax = 4.5f;
+        public const float RepeatCameoDelayMin = 4f;
+        public const float RepeatCameoDelayMax = 8f;
+
+        private enum Travel { Resting, Leaving, Away }
         private Travel travel;
-        private Action onReturned;
+        private float cameoDelay;
+        private readonly System.Random cameoRandom = new System.Random();
+
+        private float NextDelay(float min, float max) =>
+            Mathf.Lerp(min, max, (float)cameoRandom.NextDouble());
 
         private void Awake()
         {
@@ -61,11 +69,9 @@ namespace RockAndHardPlace
         private void StartLeaving()
         {
             travel = Travel.Leaving;
-            foreach (var part in GetComponentsInChildren<Collider2D>())
+            foreach (var part in GetComponentsInChildren<Collider2D>(true))
             {
-                if (!part.enabled) continue;
                 part.enabled = false;
-                disabledColliders.Add(part);
             }
             onDepleted.Invoke();
             escape.Begin();
@@ -76,32 +82,33 @@ namespace RockAndHardPlace
         {
             if (travel != Travel.Leaving) return;
             travel = Travel.Away;
+            cameoDelay = NextDelay(FirstCameoDelayMin, FirstCameoDelayMax);
             gameObject.SetActive(false);
             onLeft.Invoke();
         }
 
-        internal bool TryReturn(Action completed)
+        // Called by the always-active GameManager, even while the mountain is hidden.
+        // Cameos are cosmetic: Away is permanent and the colliders are never restored.
+        internal void TickBackground(float deltaTime)
         {
-            if (travel != Travel.Away) return false;
-            travel = Travel.Returning;
-            onReturned = completed;
+            if (!HasLeft || gameObject.activeSelf || deltaTime <= 0) return;
+            cameoDelay -= deltaTime;
+            if (cameoDelay > 0) return;
+            escape.BeginCameo(cameoRandom.Next(2) == 0 ? -1 : 1, cameoRandom.Next(MountainEscape.CameoRouteCount));
             gameObject.SetActive(true);
-            escape.BeginReturn();
-            return true;
         }
 
-        internal void OnReturnFinished()
+        internal void OnCameoFinished()
         {
-            if (travel != Travel.Returning) return;
-            travel = Travel.Resting;
-            foreach (var part in disabledColliders)
-                if (part != null) part.enabled = true;
-            disabledColliders.Clear();
-            Physics2D.SyncTransforms();
+            cameoDelay = NextDelay(RepeatCameoDelayMin, RepeatCameoDelayMax);
+            gameObject.SetActive(false);
+        }
 
-            var completed = onReturned;
-            onReturned = null;
-            completed?.Invoke();
+        internal void StopBackground()
+        {
+            if (!HasLeft || !gameObject.activeSelf) return;
+            escape.CancelCameo();
+            gameObject.SetActive(false);
         }
     }
 }

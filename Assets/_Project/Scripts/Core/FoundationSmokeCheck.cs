@@ -35,7 +35,7 @@ namespace RockAndHardPlace
             DontDestroyOnLoad(gameObject);
             Directory.CreateDirectory(Output);
             File.WriteAllText(Path.Combine(Output, "result.txt"), "FOUNDATION CHECK RUNNING");
-            deadline = Time.realtimeSinceStartup + 90;
+            deadline = Time.realtimeSinceStartup + 120;
             yield return null;
             yield return new WaitForFixedUpdate();
             game = FindAnyObjectByType<GameManager>();
@@ -102,7 +102,6 @@ namespace RockAndHardPlace
             var mountain = game.Mountain;
             var escape = mountain.GetComponent<MountainEscape>();
             var mountainCollider = mountain.GetComponentInChildren<TilemapCollider2D>();
-            Vector3 mountainScale = mountain.transform.localScale;
             Check(escape != null && mountainCollider != null,
                 "The tilemap mountain has its escape controller and collision.");
             CheckPoseContinuity();
@@ -196,13 +195,9 @@ namespace RockAndHardPlace
             Check(upgraded.Damage == baseDamage + CastleUpgrades.HeavyShotDamage, "An unlocked second tier applies its damage bonus.");
             Click("Back to aiming");
 
+            yield return CheckMountainCameo(origin, mountainCollider);
             for (int shot = 0; game.Phase != GamePhase.GameOver && shot < 20; shot++)
             {
-                if (shot == 4)
-                {
-                    yield return CheckMountainReturn(origin, mountainScale, mountainCollider);
-                    continue;
-                }
 
                 var target = game.Turrets[(game.CurrentIndex + 1) % game.Turrets.Count];
                 var shooter = game.CurrentTurret;
@@ -213,9 +208,8 @@ namespace RockAndHardPlace
                 yield return WaitForShot();
                 Check(target.Health.Current == Mathf.Max(0, health - damage),
                     "Local opponents deal full damage on a real kingdom impact. " + game.LastEvent);
-                if (shot < 4)
-                    Check(game.Phase == GamePhase.Combat && !mountain.gameObject.activeSelf,
-                        "The mountain stays away for the first four duel shots.");
+                Check(mountain.HasLeft && !mountainCollider.enabled,
+                    "The mountain stays permanently away, even after five duel shots.");
                 if (shot < 2)
                 {
                     CheckHitBanner(shooter, target, damage);
@@ -241,48 +235,41 @@ namespace RockAndHardPlace
             game = FindAnyObjectByType<GameManager>();
             Check(game != null && game.Phase == GamePhase.Title, "Main Menu returns to the title screen.");
             yield return CheckSinglePlayer();
-            Finish(0, "FOUNDATION CHECK PASSED: Mountain returns as cover after five duel shots in both match modes. Mining, combat, pause and restart passed.");
+            Finish(0, "FOUNDATION CHECK PASSED: Mountain cameos are cosmetic. Mining, combat, pause and restart passed.");
         }
 
-        private IEnumerator CheckMountainReturn(Vector3 origin, Vector3 originalScale, TilemapCollider2D mountainCollider)
+        private IEnumerator CheckMountainCameo(Vector3 origin, TilemapCollider2D mountainCollider)
         {
             var mountain = game.Mountain;
-            int shooterIndex = game.CurrentIndex;
-            int stepsBeforeReturn = steps;
-            Check(FindShot(c => c.GetComponentInParent<Turret>() == null) && game.TryFire(), "The fifth duel shot misses the castle.");
-            Check(game.Phase == GamePhase.Combat && mountain.HasLeft && !mountain.gameObject.activeSelf,
-                "The return waits for the fifth shell to resolve.");
-            yield return WaitForShot();
-            Check(game.Phase == GamePhase.MountainReturning && mountain.gameObject.activeSelf &&
-                game.LastEvent.EndsWith(" missed.", StringComparison.Ordinal), "A resolved miss counts as the fifth shot.");
-            Check(game.CurrentIndex == shooterIndex && !mountainCollider.enabled && !game.TryFire() && !game.TryBuyUpgrade(),
-                "Turns, firing, upgrades, and the mountain collider wait for the return to finish.");
-            float startingScale = mountain.transform.localScale.x;
-            float start = Time.time;
-            yield return Tap(Key.Escape);
-            Check(game.IsPaused, "The return can be paused.");
+            int turn = game.CurrentIndex;
+            int stepsBefore = steps;
+            // A cameo may already be active because the new first delay is short.
+            // Start a fresh one so timing assertions below are deterministic.
+            if (mountain.IsBackgroundRunning) mountain.StopBackground();
+            mountain.TickBackground(Mountain.FirstCameoDelayMax);
+            Check(mountain.IsBackgroundRunning && mountain.gameObject.activeSelf && mountain.HasLeft,
+                "A distant cameo starts without returning the mountain to the battlefield.");
+            Check(game.Phase == GamePhase.Combat && game.CurrentIndex == turn && game.CanAct && !mountainCollider.enabled,
+                "A cameo never locks the turn or restores collision.");
+            yield return new WaitForSeconds(MountainEscape.CameoTravelDuration * 0.35f);
+            Check(Mathf.Abs(mountain.transform.localScale.x) < 0.1f &&
+                mountain.transform.localPosition.z > origin.z + 7f, "The cameo stays at background scale and depth.");
+            yield return Capture("05-mountain-cameo");
+            game.SetPaused(true);
             Vector3 pausedPosition = mountain.transform.localPosition;
             yield return new WaitForSecondsRealtime(0.18f);
-            Check(mountain.transform.localPosition == pausedPosition, "The paused mountain holds its pose.");
-            Click("Resume");
-            yield return new WaitUntil(() => Time.time >= start + MountainEscape.ReturnRunDuration * 0.76f);
-            Check(mountain.transform.localPosition.z > origin.z && mountain.transform.localScale.x > startingScale &&
-                mountain.transform.localScale.x < originalScale.x, "The mountain runs in from the distance and grows toward the foreground.");
-            yield return Capture("05-mountain-returning");
-            while (game.Phase == GamePhase.MountainReturning) yield return null;
-            Check(game.Phase == GamePhase.Combat && game.CurrentIndex == (shooterIndex + 1) % game.Turrets.Count,
-                "The return passes the turn exactly once.");
-            Check(!mountain.HasLeft && mountainCollider.enabled && mountain.transform.localPosition == origin &&
-                mountain.transform.localScale == originalScale && steps > stepsBeforeReturn + 4,
-                "The running mountain reaches its original scale and position with its collider restored.");
-            yield return Capture("05-mountain-cover");
-
-            var shooter = game.CurrentTurret;
-            int ore = shooter.Bank.Ore;
-            Check(FindShot(mountain.Owns) && game.TryFire(), "A low shell can hit the returned mountain.");
+            Check(mountain.transform.localPosition == pausedPosition, "The cameo freezes when paused.");
+            game.SetPaused(false);
+            Check(FindShot(c => c.GetComponentInParent<Turret>() == null) && game.TryFire(),
+                "The player can fire during a cameo.");
             yield return WaitForShot();
-            Check(game.Phase == GamePhase.Combat && shooter.Bank.Ore == ore && mountain.IsDepleted &&
-                game.LastEvent == shooter.DisplayName + " hit the mountain.", "The returned mountain intercepts a real shot as cover.");
+            while (mountain.IsBackgroundRunning) yield return null;
+            Check(game.Phase == GamePhase.Combat && game.CurrentIndex == (turn + 1) % game.Turrets.Count &&
+                mountain.HasLeft && !mountain.gameObject.activeSelf && !mountainCollider.enabled && steps == stepsBefore,
+                "The cameo disappears silently and only the shot passes the turn.");
+            mountain.TickBackground(Mountain.RepeatCameoDelayMax);
+            Check(mountain.IsBackgroundRunning && !mountainCollider.enabled, "Background cameos can recur without collision.");
+            while (mountain.IsBackgroundRunning) yield return null;
         }
 
         private IEnumerator CheckSinglePlayer()
@@ -348,12 +335,11 @@ namespace RockAndHardPlace
                 yield return WaitForShot();
                 if (round == 0) yield return WaitForCpuShot();
             }
-            Check(game.Phase == GamePhase.MountainReturning && !game.CanAct, "CPU shots count toward the mountain's return.");
-            while (game.Phase == GamePhase.MountainReturning) yield return null;
-            Check(game.IsCpuTurn, "The CPU receives the next turn after the mountain returns.");
+            Check(game.Phase == GamePhase.Combat && game.IsCpuTurn && mountain.HasLeft,
+                "The fifth solo shot passes control immediately, with the mountain still away.");
             health = blue.Health.Current;
             yield return WaitForCpuShot();
-            Check(blue.Health.Current < health, "The CPU can lob a shot over the returned mountain.");
+            Check(blue.Health.Current < health, "The CPU can hit Blue with the mountain permanently out of play.");
             yield return Tap(Key.R);
             game = FindAnyObjectByType<GameManager>();
             Check(game != null && game.Mode == MatchMode.SinglePlayer && game.Phase == GamePhase.Mining && game.CanHumanAct,
@@ -539,13 +525,33 @@ namespace RockAndHardPlace
             var end = MountainEscape.Sample(MountainEscape.Duration, destination);
             Check(Vector3.Distance(end.RootOffset, destination) < 0.01f && end.FigureScale < 0.04f,
                 "The mountain reaches the river bend at a distant scale.");
-            var entry = MountainEscape.SampleReturn(0, destination);
-            Check(Vector3.Distance(entry.RootOffset, end.RootOffset) < 0.01f && Mathf.Abs(entry.FigureScale - end.FigureScale) < 0.001f,
-                "The mountain reappears where it left the valley.");
-            var running = MountainEscape.SampleReturn(MountainEscape.ReturnRunDuration - 0.0001f, destination);
-            var settling = MountainEscape.SampleReturn(MountainEscape.ReturnRunDuration + 0.0001f, destination);
-            Check(Vector3.Distance(running.RootOffset, settling.RootOffset) < 0.01f &&
-                Vector3.Distance(running.BodyOffset, settling.BodyOffset) < 0.01f, "The return joins the landing without a snap.");
+            var left = new Vector3(-14, 3.10f, MountainEscape.CameoDepth);
+            var right = new Vector3(14, 3.10f, MountainEscape.CameoDepth);
+            foreach (bool reverse in new[] { false, true })
+            for (int route = 0; route < MountainEscape.CameoRouteCount; route++)
+            {
+                var start = reverse ? right : left;
+                var finish = reverse ? left : right;
+                var path = MountainEscape.BuildCameoPath(start, finish, route);
+                float duration = MountainEscape.GetCameoDuration(path);
+                var entry = MountainEscape.SampleCameo(0, path, duration);
+                var exit = MountainEscape.SampleCameo(duration, path, duration);
+                bool turned = false, changedHeight = false;
+                for (int i = 0; i <= 100; i++)
+                {
+                    var pose = MountainEscape.SampleCameo(duration * i / 100f, path, duration);
+                    turned |= pose.Facing != entry.Facing;
+                    changedHeight |= Mathf.Abs(pose.RootOffset.y - start.y) > 0.1f;
+                    Check(pose.FigureScale == MountainEscape.CameoScale &&
+                        Mathf.Abs(pose.RootOffset.z - start.z) < 0.001f,
+                        "The cameo stays tiny and at background depth.");
+                }
+                Check(Vector3.Distance(entry.RootOffset, start) < 0.001f &&
+                    Vector3.Distance(exit.RootOffset, finish) < 0.001f && turned && changedHeight &&
+                    duration > MountainEscape.CameoTravelDuration && exit.Extension == 1 &&
+                    Mathf.Abs(exit.Stride / duration - end.Stride / MountainEscape.CameoStrideDuration) < 0.001f,
+                    "Every cameo route bends and reverses, exits offscreen and runs at a readable cadence.");
+            }
         }
 
         private static void Check(bool condition, string message)

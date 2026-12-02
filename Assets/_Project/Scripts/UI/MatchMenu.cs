@@ -193,7 +193,7 @@ namespace RockAndHardPlace
                 "<b>Single Player.</b> You play Blue; aim with W / S or ↑ / ↓. The CPU plays Red.",
                 "<b>2 Player.</b> Share a keyboard and use your side's keys.",
                 "<b>Mine and upgrade.</b> Hit the mountain for ore and loot. Spend ore before firing.",
-                "<b>Duel.</b> Drop the other castle to zero HP. Lob over the mountain when it returns."
+                "<b>Duel.</b> Drop the other castle to zero HP. The mountain is gone; aim directly at the other castle."
             };
             for (int i = 0; i < rules.Length; i++)
                 Text(panel, "Match rule " + (i + 1), rules[i], 42, 163 + i * 61, 484, 57, 22, MatchUi.TextColor, TextAlignmentOptions.TopLeft);

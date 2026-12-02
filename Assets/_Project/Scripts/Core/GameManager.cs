@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 
 namespace RockAndHardPlace
 {
-    public enum GamePhase { Mining, MountainLeaving, Combat, GameOver, Title, MountainReturning }
+    public enum GamePhase { Mining, MountainLeaving, Combat, GameOver, Title }
     public enum MatchMode { TwoPlayer, SinglePlayer }
 
     public sealed class GameManager : MonoBehaviour
@@ -54,7 +54,7 @@ namespace RockAndHardPlace
         public string LastEvent { get; private set; } = "Shoot the mountain to collect ore.";
         internal Turret LastEventSource { get; private set; }
         public bool HasTurn => Phase == GamePhase.Mining || Phase == GamePhase.Combat;
-        internal bool IsMountainMoving => Phase == GamePhase.MountainLeaving || Phase == GamePhase.MountainReturning;
+        internal bool IsMountainMoving => Phase == GamePhase.MountainLeaving;
         public bool CanAct => isActiveAndEnabled && HasTurn && !IsPaused && !ShotActive;
         public bool IsCpuTurn => HasTurn && IsCpu(CurrentTurret);
         public bool CanHumanAct => CanAct && !IsCpuTurn;
@@ -65,12 +65,10 @@ namespace RockAndHardPlace
         public float PreviousPower { get; private set; }
         private float chargeTime;
 
-        private const int CombatShotsBeforeReturn = 5;
         private const string EasyModePreference = "RockAndHardPlace.EasyMode";
         private static MatchMode? modeOnReload;
         private Projectile activeShell;
         private CastleOpponent opponent;
-        private int combatShots;
         private int ignoreInputFrame = -1;
         public bool AcceptsKeyboard => Time.frameCount != ignoreInputFrame;
 
@@ -110,6 +108,7 @@ namespace RockAndHardPlace
 
         private void Update()
         {
+            if (Phase == GamePhase.Combat && !IsPaused) mountain.TickBackground(Time.deltaTime);
             if (CanAct && IsCpuTurn) opponent.Tick(Time.deltaTime);
         }
 
@@ -241,13 +240,6 @@ namespace RockAndHardPlace
             NextTurn();
         }
 
-        private void OnMountainReturned()
-        {
-            SetPhase(GamePhase.Combat);
-            SetLastEvent("The mountain is back. Aim over it to hit the other castle.");
-            NextTurn();
-        }
-
         private void OnShotResolved(Projectile shell, Collider2D hit)
         {
             shell.Resolved -= OnShotResolved;
@@ -295,22 +287,10 @@ namespace RockAndHardPlace
                         return;
                     }
                 }
-                else if (mountain.Owns(hit))
-                {
-                    SetLastEvent(shooter.DisplayName + " hit the mountain.", shooter);
-                    GameAudio.Play(SoundCue.StoneHit);
-                }
                 else GameAudio.Play(SoundCue.StoneHit, 0.45f);
             }
             else if (hit != null) GameAudio.Play(SoundCue.StoneHit, 0.45f);
 
-            // Count resolved duel shots from both castles, including misses.
-            if (Phase == GamePhase.Combat && ++combatShots == CombatShotsBeforeReturn &&
-                mountain.TryReturn(OnMountainReturned))
-            {
-                SetPhase(GamePhase.MountainReturning);
-                return;
-            }
             NextTurn();
         }
 
@@ -323,6 +303,7 @@ namespace RockAndHardPlace
 
         private void EndGame(Turret winner)
         {
+            mountain.StopBackground();
             Winner = winner;
             SetPhase(GamePhase.GameOver);
             SetLastEvent(winner.DisplayName + " wins! Press Restart to play again.", winner);
