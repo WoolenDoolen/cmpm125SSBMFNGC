@@ -91,7 +91,7 @@ Demonstrate each feature working. The rubric explicitly calls for gameplay, two 
 
 ## Attribution
 
-The concept and pitch came from the team. The active foreground uses **Kenney / Platformer Art Pixel**, licensed CC0: [original asset page](https://kenney.nl/assets/platformer-art-pixel). Selected source tiles are included without image modification, together with the original `KenneyPixel/License.txt` and provenance notes. The castles are assembled from those artist-created tiles; no generated house images are used in the playable composition.
+The concept and pitch came from the team: Spencer Barkman, Matt Castagna, Todd Crandell, Drew Hines. The active foreground uses **Kenney / Platformer Art Pixel**, licensed CC0: [original asset page](https://kenney.nl/assets/platformer-art-pixel). Selected source tiles are included without image modification, together with the original `KenneyPixel/License.txt` and provenance notes. The castles are assembled from those artist-created tiles; no generated house images are used in the playable composition.
 
 The layered background is original stepped mesh geometry, taking atmospheric depth and valley composition from the supplied Terraria reference rather than copying its assets. The old Cainos terrain and Medieval - Free house imports remain in the project as team reference assets; their original source headers are preserved.
 
